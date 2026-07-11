@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>建築基準法・施行令 検索</title>
+<style>
+  :root {
+    --accent: #1a5276;
+    --accent-light: #2980b9;
+    --act-color: #1a5276;
+    --ord-color: #196f3d;
+    --bg: #f4f6f8;
+    --card: #ffffff;
+    --text: #2c3e50;
+    --muted: #7f8c8d;
+    --mark: #fff176;
+    --border: #dfe6ec;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Yu Gothic UI", "Meiryo", "Hiragino Kaku Gothic ProN", sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.75;
+  }
+  header {
+    position: sticky; top: 0; z-index: 100;
+    background: var(--accent); color: #fff;
+    padding: 10px 14px 12px; box-shadow: 0 2px 8px rgba(0,0,0,.25);
+  }
+  .head-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; max-width: 960px; margin: 0 auto; }
+  header h1 { font-size: 17px; font-weight: 700; letter-spacing: .05em; }
+  header .upd { font-size: 11px; opacity: .75; }
+  .search-row { display: flex; gap: 8px; max-width: 960px; margin: 8px auto 0; }
+  #q {
+    flex: 1; font-size: 16px; padding: 9px 14px; border: none; border-radius: 8px;
+    outline: none; color: #222;
+  }
+  #clearBtn {
+    background: rgba(255,255,255,.18); color: #fff; border: none; border-radius: 8px;
+    padding: 0 16px; font-size: 14px; cursor: pointer; white-space: nowrap;
+  }
+  #clearBtn:hover { background: rgba(255,255,255,.3); }
+  .filter-row { display: flex; gap: 6px; max-width: 960px; margin: 8px auto 0; align-items: center; flex-wrap: wrap; }
+  .ftab {
+    border: 1px solid rgba(255,255,255,.5); background: transparent; color: #fff;
+    border-radius: 999px; padding: 3px 14px; font-size: 12.5px; cursor: pointer;
+  }
+  .ftab.on { background: #fff; color: var(--accent); font-weight: 700; border-color: #fff; }
+  .hint { font-size: 11px; opacity: .7; margin-left: auto; }
+  main { max-width: 960px; margin: 0 auto; padding: 14px 14px 60px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; margin: 4px 0 14px; }
+  .chip {
+    background: var(--card); border: 1px solid var(--border); border-radius: 999px;
+    padding: 4px 13px; font-size: 12.5px; cursor: pointer; color: var(--accent);
+  }
+  .chip:hover { background: #eaf2f8; border-color: var(--accent-light); }
+  .section-label { font-size: 13px; font-weight: 700; color: var(--muted); margin: 16px 0 8px; }
+  #stat { font-size: 13px; color: var(--muted); margin: 4px 0 10px; }
+  /* 目次 */
+  .toc-law { background: var(--card); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 12px; overflow: hidden; }
+  .toc-law > summary {
+    padding: 10px 14px; font-weight: 700; cursor: pointer; font-size: 14.5px;
+    list-style: none; display: flex; align-items: center; gap: 8px;
+  }
+  .toc-law > summary::before { content: "▸"; font-size: 11px; color: var(--muted); transition: transform .15s; }
+  .toc-law[open] > summary::before { transform: rotate(90deg); }
+  .toc-ch { border-top: 1px solid var(--border); }
+  .toc-ch > summary {
+    padding: 7px 14px 7px 26px; cursor: pointer; font-size: 13px; list-style: none;
+    color: var(--accent); background: #fbfcfd;
+  }
+  .toc-ch > summary:hover { background: #eef4f9; }
+  .toc-arts { padding: 4px 10px 8px 30px; display: flex; flex-wrap: wrap; gap: 5px; }
+  .toc-art {
+    font-size: 12px; border: 1px solid var(--border); border-radius: 6px;
+    padding: 2px 8px; cursor: pointer; background: #fff;
+  }
+  .toc-art:hover { border-color: var(--accent-light); color: var(--accent); }
+  /* 条文カード */
+  .art {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    margin-bottom: 12px; padding: 12px 16px 12px; overflow-wrap: anywhere;
+  }
+  .art-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; cursor: pointer; }
+  .badge {
+    font-size: 11px; font-weight: 700; color: #fff; border-radius: 4px; padding: 1px 7px;
+    flex-shrink: 0;
+  }
+  .badge.act { background: var(--act-color); }
+  .badge.ord { background: var(--ord-color); }
+  .art-title { font-weight: 700; font-size: 15px; }
+  .art-cap { font-size: 13.5px; color: var(--accent); font-weight: 600; }
+  .art-ch { font-size: 11px; color: var(--muted); width: 100%; }
+  .art-body { margin-top: 8px; font-size: 14px; border-top: 1px dashed var(--border); padding-top: 8px; }
+  .ln { padding: 2px 0; }
+  .ln.tbl { font-size: 12.5px; color: #444; border-left: 3px solid var(--border); padding-left: 8px; margin: 2px 0; background: #fafbfc; }
+  .more-btn {
+    display: inline-block; margin-top: 6px; font-size: 12px; color: var(--accent-light);
+    background: none; border: 1px solid var(--accent-light); border-radius: 6px; padding: 2px 12px; cursor: pointer;
+  }
+  .more-btn:hover { background: #eaf2f8; }
+  .omitted { font-size: 11.5px; color: var(--muted); padding: 1px 0; }
+  mark { background: var(--mark); padding: 0 1px; border-radius: 2px; }
+  a.xref { color: var(--accent-light); text-decoration: none; border-bottom: 1px dotted var(--accent-light); cursor: pointer; }
+  a.xref:hover { background: #eaf2f8; }
+  /* モーダル */
+  #modalBack {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 200;
+    padding: 4vh 12px;
+  }
+  #modalBack.show { display: flex; justify-content: center; align-items: flex-start; }
+  #modal {
+    background: #fff; border-radius: 12px; max-width: 860px; width: 100%;
+    max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 10px 40px rgba(0,0,0,.3);
+  }
+  #modalHead {
+    display: flex; align-items: center; gap: 8px; padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  #modalHead .sp { flex: 1; }
+  #modalBackBtn, #modalClose {
+    border: 1px solid var(--border); background: #fff; border-radius: 6px;
+    padding: 3px 12px; font-size: 13px; cursor: pointer;
+  }
+  #modalBackBtn:hover, #modalClose:hover { background: #f0f4f7; }
+  #modalBody { overflow-y: auto; padding: 4px 16px 20px; }
+  footer { text-align: center; font-size: 11px; color: var(--muted); padding: 20px 10px 30px; }
+  #toTop {
+    position: fixed; right: 16px; bottom: 16px; z-index: 150;
+    width: 42px; height: 42px; border-radius: 50%; border: none;
+    background: var(--accent); color: #fff; font-size: 18px; cursor: pointer;
+    box-shadow: 0 3px 10px rgba(0,0,0,.3); display: none;
+  }
+  @media (max-width: 600px) {
+    header h1 { font-size: 15px; }
+    .art { padding: 10px 12px; }
+    .art-body { font-size: 13.5px; }
+  }
+  @media print {
+    header, .chips, #toTop, .more-btn { display: none !important; }
+    .art { border: none; border-bottom: 1px solid #ccc; border-radius: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="head-row">
+    <h1>建築基準法・施行令 検索</h1>
+    <span class="upd" id="updInfo"></span>
+  </div>
+  <div class="search-row">
+    <input id="q" type="search" placeholder="キーワード（空白でAND）／ 条番号：法20・令126の2・第36条 など" autocomplete="off">
+    <button id="clearBtn">クリア</button>
+  </div>
+  <div class="filter-row">
+    <button class="ftab on" data-f="all">すべて</button>
+    <button class="ftab" data-f="act">法律のみ</button>
+    <button class="ftab" data-f="ord">施行令のみ</button>
+    <span class="hint">数字は「90」「九十」どちらでも可 ／ 条文中の「第◯条」クリックで参照先を表示</span>
+  </div>
+</header>
+<main>
+  <div id="home">
+    <div class="section-label">よく引く項目（タップで検索）</div>
+    <div class="chips" id="chips"></div>
+    <div class="section-label">目次から探す</div>
+    <div id="toc"></div>
+  </div>
+  <div id="results" style="display:none">
+    <div id="stat"></div>
+    <div id="list"></div>
+  </div>
+</main>
+<div id="modalBack">
+  <div id="modal">
+    <div id="modalHead">
+      <button id="modalBackBtn">← 戻る</button>
+      <span class="sp"></span>
+      <button id="modalClose">閉じる ✕</button>
+    </div>
+    <div id="modalBody"></div>
+  </div>
+</div>
+<button id="toTop" title="先頭へ">▲</button>
+<footer id="foot"></footer>
+
+<script id="lawdata" type="application/json">__LAWDATA__</script>
+<script>
+"use strict";
+const DATA = JSON.parse(document.getElementById("lawdata").textContent);
+const ARTS = DATA.articles;
+const LAW_NAME = { act: "法", ord: "令" };
+const LAW_FULL = { act: "建築基準法", ord: "建築基準法施行令" };
+
+// ---------- 漢数字 ⇔ 数値 ----------
+const KD = { 一:1, 二:2, 三:3, 四:4, 五:5, 六:6, 七:7, 八:8, 九:9 };
+function kanji2num(s) {
+  if (/^[〇一二三四五六七八九]+$/.test(s)) {
+    // 位取りなし（「二六」「〇」など）は桁並びとして読む
+    return parseInt([...s].map(c => c === "〇" ? 0 : KD[c]).join(""), 10);
+  }
+  let n = 0, tmp = 0;
+  for (const ch of s) {
+    if (ch === "千") { n += (tmp || 1) * 1000; tmp = 0; }
+    else if (ch === "百") { n += (tmp || 1) * 100; tmp = 0; }
+    else if (ch === "十") { n += (tmp || 1) * 10; tmp = 0; }
+    else if (KD[ch]) tmp = KD[ch];
+    else return NaN;
+  }
+  return n + tmp;
+}
+
+// ---------- 漢数字→算用数字 正規化（90⇔九十 の同一視用） ----------
+const KNUM_RE = /[〇一二三四五六七八九十百千]+(?:・[〇一二三四五六七八九]+)?/g;
+function numConv(run) {
+  const parts = run.split("・");
+  const ip = kanji2num(parts[0]);
+  if (isNaN(ip)) return null;
+  let out = String(ip);
+  if (parts.length > 1) {
+    out += "." + [...parts[1]].map(c => c === "〇" ? 0 : KD[c]).join("");
+  }
+  return out;
+}
+function numNorm(s) {
+  return s.replace(KNUM_RE, r => { const c = numConv(r); return c === null ? r : c; });
+}
+// 変換後の各文字が元テキストのどの範囲かを保持（ハイライト位置の逆引き用）
+function numNormMap(s) {
+  let out = "";
+  const map = [];
+  let last = 0, m;
+  KNUM_RE.lastIndex = 0;
+  while ((m = KNUM_RE.exec(s)) !== null) {
+    for (let i = last; i < m.index; i++) { out += s[i]; map.push([i, i + 1]); }
+    const conv = numConv(m[0]);
+    if (conv === null) {
+      for (let i = 0; i < m[0].length; i++) { out += m[0][i]; map.push([m.index + i, m.index + i + 1]); }
+    } else {
+      for (const ch of conv) { out += ch; map.push([m.index, m.index + m[0].length]); }
+    }
+    last = m.index + m[0].length;
+  }
+  for (let i = last; i < s.length; i++) { out += s[i]; map.push([i, i + 1]); }
+  return { out, map };
+}
+
+// ---------- 前処理 ----------
+const norm = s => s.normalize("NFKC").toLowerCase();
+ARTS.forEach((a, i) => {
+  a.id = i;
+  a.full = a.t + " " + (a.c || "") + " " + a.b.map(l => l.t).join("\n");
+  a.nfull = norm(a.full);
+  a.nfull2 = numNorm(a.nfull);
+});
+const byNum = { act: new Map(), ord: new Map() };
+ARTS.forEach(a => { if (a.n !== "appdx") byNum[a.law].set(a.n, a.id); });
+
+// 検索語： t2=漢数字→算用数字 変換後（本文側も同じ変換をかけて照合するので
+// 「90」でも「九十」でも同一の結果になる）。「1・5」→「1.5」も吸収
+function parseTerms(raw) {
+  return norm(raw).split(/[\s　]+/).filter(t => t)
+    .map(t => ({ t, t2: numNorm(t).replace(/(\d)・(?=\d)/g, "$1.") }));
+}
+function lineHit(ntext, terms) {
+  const n2 = numNorm(ntext);
+  return terms.some(w => n2.includes(w.t2));
+}
+
+// ---------- HTMLエスケープ ----------
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+// ---------- 条文参照リンク ----------
+const REF_RE = /(法第|令第|第)([一二三四五六七八九十百]+)条((?:の[一二三四五六七八九十]+)+)?/g;
+function refTarget(prefix, kanjiNum, noPart, curLaw, precedingChar) {
+  let law;
+  if (prefix === "法第") {
+    // 「消防法第」「同法第」など他法令を除外：直前が漢字・かなならリンクしない
+    if (precedingChar && /[一-龠ぁ-んァ-ン]/.test(precedingChar)) return null;
+    law = "act";
+  } else if (prefix === "令第") {
+    if (precedingChar && /[一-龠ぁ-んァ-ン]/.test(precedingChar)) return null;
+    law = "ord";
+  } else {
+    law = curLaw;
+  }
+  const main = kanji2num(kanjiNum);
+  if (!main) return null;
+  let n = String(main);
+  if (noPart) {
+    for (const m of noPart.matchAll(/の([一二三四五六七八九十]+)/g)) {
+      const v = kanji2num(m[1]);
+      if (!v) return null;
+      n += "_" + v;
+    }
+  }
+  return byNum[law].has(n) ? { law, n } : null;
+}
+
+// ---------- 行のレンダリング（ハイライト＋参照リンク） ----------
+function renderText(text, terms, curLaw) {
+  const parts = [];
+  let last = 0;
+  REF_RE.lastIndex = 0;
+  let m;
+  while ((m = REF_RE.exec(text)) !== null) {
+    const tgt = refTarget(m[1], m[2], m[3], curLaw, text[m.index - 1]);
+    if (!tgt) continue;
+    parts.push(hl(text.slice(last, m.index), terms));
+    parts.push('<a class="xref" data-law="' + tgt.law + '" data-n="' + tgt.n + '">' + hl(m[0], terms) + "</a>");
+    last = m.index + m[0].length;
+  }
+  parts.push(hl(text.slice(last), terms));
+  return parts.join("");
+}
+function hl(text, terms) {
+  if (!terms || !terms.length) return esc(text);
+  const ntext = norm(text);
+  // 漢数字→算用数字 変換後のテキストで照合し、一致範囲を元位置に逆引きしてマージ
+  const ranges = [];
+  const nm = numNormMap(ntext);
+  for (const w of terms) {
+    let idx = 0;
+    while ((idx = nm.out.indexOf(w.t2, idx)) !== -1) {
+      const end = idx + w.t2.length;
+      ranges.push([nm.map[idx][0], nm.map[end - 1][1]]);
+      idx = end;
+    }
+  }
+  if (!ranges.length) return esc(text);
+  ranges.sort((a, b) => a[0] - b[0]);
+  const merged = [ranges[0]];
+  for (let i = 1; i < ranges.length; i++) {
+    const lastR = merged[merged.length - 1];
+    if (ranges[i][0] <= lastR[1]) lastR[1] = Math.max(lastR[1], ranges[i][1]);
+    else merged.push(ranges[i]);
+  }
+  let out = "", pos = 0;
+  for (const [s, e] of merged) {
+    out += esc(text.slice(pos, s)) + "<mark>" + esc(text.slice(s, e)) + "</mark>";
+    pos = e;
+  }
+  return out + esc(text.slice(pos));
+}
+
+// ---------- 条文カード ----------
+function artHTML(a, terms, expand) {
+  const lines = a.b;
+  let visible;
+  if (expand || lines.length <= 15 || !terms || !terms.length) {
+    visible = lines.map(() => true);
+  } else {
+    // ヒット行のみ表示
+    visible = lines.map(l => lineHit(norm(l.t), terms));
+    if (!visible.some(v => v)) visible = lines.map((_, i) => i < 5);
+  }
+  let bodyHtml = "";
+  let hidden = 0;
+  lines.forEach((l, i) => {
+    if (visible[i]) {
+      if (hidden) { bodyHtml += '<div class="omitted">…（' + hidden + "行省略）…</div>"; hidden = 0; }
+      bodyHtml += '<div class="ln' + (l.tbl ? " tbl" : "") + '" style="padding-left:' + (l.i * 1.3) + 'em">' + renderText(l.t, terms, a.law) + "</div>";
+    } else hidden++;
+  });
+  if (hidden) bodyHtml += '<div class="omitted">…（' + hidden + "行省略）…</div>";
+  const needMore = visible.some(v => !v);
+  return '<div class="art" data-id="' + a.id + '">' +
+    '<div class="art-head">' +
+      '<span class="badge ' + a.law + '">' + LAW_FULL[a.law] + "</span>" +
+      '<span class="art-title">' + esc(a.t) + "</span>" +
+      (a.c ? '<span class="art-cap">' + esc(a.c) + "</span>" : "") +
+      (a.ch ? '<span class="art-ch">' + esc(a.ch) + "</span>" : "") +
+    "</div>" +
+    '<div class="art-body">' + bodyHtml +
+      (needMore ? '<button class="more-btn" data-id="' + a.id + '">全文を表示</button>' : "") +
+    "</div></div>";
+}
+
+// ---------- 検索 ----------
+const $q = document.getElementById("q");
+const $home = document.getElementById("home");
+const $results = document.getElementById("results");
+const $list = document.getElementById("list");
+const $stat = document.getElementById("stat");
+let filter = "all";
+const MAX_SHOW = 120;
+
+// 条番号ジャンプ： 法20 / 令112の2 / 第36条 / 36条 / 36の2
+const JUMP_RE = /^(法|令)?\s*第?\s*(\d+)\s*条?\s*((?:の\d+)*)$/;
+function parseJump(q) {
+  const m = q.trim().normalize("NFKC").match(JUMP_RE);
+  if (!m) return null;
+  let n = m[2];
+  if (m[3]) n += m[3].replace(/の/g, "_");
+  const laws = m[1] === "法" ? ["act"] : m[1] === "令" ? ["ord"] : ["act", "ord"];
+  const hits = [];
+  for (const lw of laws) if (byNum[lw].has(n)) hits.push(byNum[lw].get(n));
+  return hits.length ? hits : null;
+}
+
+function doSearch() {
+  const raw = $q.value.trim();
+  if (!raw) {
+    $home.style.display = "";
+    $results.style.display = "none";
+    return;
+  }
+  $home.style.display = "none";
+  $results.style.display = "";
+
+  // 条番号ジャンプ
+  const jump = parseJump(raw);
+  if (jump) {
+    const shown = jump.filter(id => filter === "all" || ARTS[id].law === filter);
+    const use = shown.length ? shown : jump;
+    $stat.textContent = "条番号ジャンプ：" + use.length + "件";
+    $list.innerHTML = use.map(id => artHTML(ARTS[id], null, true)).join("");
+    return;
+  }
+
+  const terms = parseTerms(raw);
+  if (!terms.length) return;
+  const hits = [];
+  for (const a of ARTS) {
+    if (filter !== "all" && a.law !== filter) continue;
+    if (terms.every(w => a.nfull2.includes(w.t2))) hits.push(a);
+  }
+  const actN = hits.filter(a => a.law === "act").length;
+  $stat.textContent = "該当 " + hits.length + " 条（法 " + actN + "・令 " + (hits.length - actN) + "）" +
+    (hits.length > MAX_SHOW ? " — 先頭" + MAX_SHOW + "件を表示。語を追加して絞り込んでください" : "");
+  $list.innerHTML = hits.slice(0, MAX_SHOW).map(a => artHTML(a, terms, false)).join("");
+}
+
+let timer = null;
+$q.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(doSearch, 250); });
+$q.addEventListener("keydown", e => { if (e.key === "Enter") { clearTimeout(timer); doSearch(); } });
+document.getElementById("clearBtn").addEventListener("click", () => { $q.value = ""; doSearch(); $q.focus(); });
+
+document.querySelectorAll(".ftab").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".ftab").forEach(x => x.classList.remove("on"));
+  b.classList.add("on");
+  filter = b.dataset.f;
+  doSearch();
+}));
+
+// ---------- よく引く項目 ----------
+const CHIPS = [
+  ["確認申請", "法6"], ["構造耐力", "法20"], ["採光", "採光"], ["シックハウス", "ホルムアルデヒド"],
+  ["防火区画", "令112"], ["界壁", "界壁"], ["木造の軸組", "令46"], ["階段の寸法", "令23"],
+  ["廊下の幅", "令119"], ["直通階段", "令120"], ["避難階段", "令123"], ["排煙設備", "令126の2"],
+  ["非常用の照明", "令126の4"], ["内装制限", "内装の制限"], ["天井高さ", "令21"], ["便所", "便所"],
+  ["昇降機", "昇降機"], ["日影規制", "日影"], ["別表第一（特殊建築物）", "別表第一"], ["用途地域（別表第二）", "別表第二"]
+];
+document.getElementById("chips").innerHTML = CHIPS.map(([label, q]) =>
+  '<span class="chip" data-q="' + q + '">' + label + "</span>").join("");
+document.getElementById("chips").addEventListener("click", e => {
+  const c = e.target.closest(".chip");
+  if (!c) return;
+  $q.value = c.dataset.q;
+  doSearch();
+  window.scrollTo(0, 0);
+});
+
+// ---------- 目次 ----------
+function buildTOC() {
+  let html = "";
+  for (const lw of ["act", "ord"]) {
+    const meta = DATA.meta[lw];
+    html += '<details class="toc-law"' + (lw === "act" ? " open" : "") + "><summary>" + meta.name + "（" + meta.num + "）</summary>";
+    const chapters = [];
+    const chMap = new Map();
+    for (const a of ARTS) {
+      if (a.law !== lw) continue;
+      const key = a.ch || "（本則）";
+      if (!chMap.has(key)) { chMap.set(key, []); chapters.push(key); }
+      chMap.get(key).push(a);
+    }
+    for (const ch of chapters) {
+      html += '<details class="toc-ch"><summary>' + esc(ch) + "</summary><div class=\"toc-arts\">";
+      html += chMap.get(ch).map(a =>
+        '<span class="toc-art" data-id="' + a.id + '">' + esc(a.n === "appdx" ? a.t : a.t + (a.c || "")) + "</span>").join("");
+      html += "</div></details>";
+    }
+    html += "</details>";
+  }
+  document.getElementById("toc").innerHTML = html;
+}
+buildTOC();
+document.getElementById("toc").addEventListener("click", e => {
+  const t = e.target.closest(".toc-art");
+  if (t) openModal(parseInt(t.dataset.id));
+});
+
+// ---------- モーダル（条文全文表示） ----------
+const $mBack = document.getElementById("modalBack");
+const $mBody = document.getElementById("modalBody");
+let modalStack = [];
+function openModal(id, push = false) {
+  if (push && modalStack.length && modalStack[modalStack.length - 1] === id) push = false;
+  if (!push) modalStack = [];
+  modalStack.push(id);
+  $mBody.innerHTML = artHTML(ARTS[id], null, true);
+  document.getElementById("modalBackBtn").style.visibility = modalStack.length > 1 ? "visible" : "hidden";
+  $mBack.classList.add("show");
+  $mBody.scrollTop = 0;
+}
+document.getElementById("modalClose").addEventListener("click", () => $mBack.classList.remove("show"));
+$mBack.addEventListener("click", e => { if (e.target === $mBack) $mBack.classList.remove("show"); });
+document.getElementById("modalBackBtn").addEventListener("click", () => {
+  modalStack.pop();
+  if (modalStack.length) {
+    const id = modalStack[modalStack.length - 1];
+    $mBody.innerHTML = artHTML(ARTS[id], null, true);
+    document.getElementById("modalBackBtn").style.visibility = modalStack.length > 1 ? "visible" : "hidden";
+  } else $mBack.classList.remove("show");
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") $mBack.classList.remove("show"); });
+
+// ---------- クリック委譲：参照リンク・全文表示 ----------
+document.body.addEventListener("click", e => {
+  const x = e.target.closest("a.xref");
+  if (x) {
+    const id = byNum[x.dataset.law].get(x.dataset.n);
+    if (id !== undefined) openModal(id, $mBack.classList.contains("show"));
+    return;
+  }
+  const mb = e.target.closest(".more-btn");
+  if (mb) {
+    const a = ARTS[parseInt(mb.dataset.id)];
+    const terms = parseTerms($q.value.trim());
+    const div = document.createElement("div");
+    div.innerHTML = artHTML(a, terms, true);
+    mb.closest(".art").replaceWith(div.firstChild);
+  }
+});
+
+// ---------- その他 ----------
+const $toTop = document.getElementById("toTop");
+window.addEventListener("scroll", () => { $toTop.style.display = window.scrollY > 400 ? "block" : "none"; });
+$toTop.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+
+document.getElementById("updInfo").textContent =
+  "法：" + DATA.meta.act.updated + " 改正反映 ／ 令：" + DATA.meta.ord.updated + " 改正反映";
+document.getElementById("foot").innerHTML =
+  "出典：e-Gov法令検索（" + DATA.meta.fetched + " 取得）。本文は本則および別表のみ収録（附則は未収録）。<br>" +
+  "実務の最終確認は <a href='https://laws.e-gov.go.jp/law/325AC0000000201' target='_blank'>e-Gov法令検索</a> で原文をご確認ください。";
+</script>
+</body>
+</html>
