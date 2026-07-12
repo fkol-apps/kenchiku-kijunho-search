@@ -88,6 +88,29 @@
   }
   .badge.act { background: var(--act-color); }
   .badge.ord { background: var(--ord-color); }
+  .badge.kok { background: #9a6d00; }
+  .kokuji-card {
+    background: #fffbf0; border: 1px solid #e8d9a8; border-radius: 10px;
+    margin-bottom: 8px; padding: 10px 14px; font-size: 13.5px; overflow-wrap: anywhere;
+  }
+  .kokuji-card .kname { font-weight: 600; }
+  .kokuji-card .krel { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .kokuji-card .kext {
+    font-size: 12px; color: var(--accent-light); text-decoration: none;
+    border: 1px solid var(--accent-light); border-radius: 6px; padding: 1px 10px;
+    margin-left: 6px; white-space: nowrap;
+  }
+  .kokuji-card .kext:hover { background: #eaf2f8; }
+  .kokuji-note { font-size: 11px; color: var(--muted); margin: 2px 0 10px; }
+  .art-kokuji {
+    margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--border);
+    font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 5px; align-items: center;
+  }
+  .kchip {
+    border: 1px solid #e0cf98; background: #fffbf0; color: #7a5c00;
+    border-radius: 999px; padding: 1px 10px; cursor: pointer; font-size: 11.5px;
+  }
+  .kchip:hover { border-color: #9a6d00; }
   .art-title { font-weight: 700; font-size: 15px; }
   .art-cap { font-size: 13.5px; color: var(--accent); font-weight: 600; }
   .art-ch { font-size: 11px; color: var(--muted); width: 100%; }
@@ -267,6 +290,49 @@ function lineHit(ntext, terms) {
   return terms.some(w => n2.includes(w.t2));
 }
 
+// ---------- 主要告示インデックス ----------
+// 本文は未収録。番号・題名・関連条文を検索対象にし、本文は外部検索リンクで確認する
+const KOKUJI = [
+  { num: "平12建告1399号", full: "平成12年建設省告示第1399号", name: "耐火構造の構造方法を定める件", rel: [["act","2"],["ord","107"]], kw: "耐火構造 主要構造部" },
+  { num: "平12建告1358号", full: "平成12年建設省告示第1358号", name: "準耐火構造の構造方法を定める件", rel: [["act","2"],["ord","107_2"]], kw: "準耐火構造" },
+  { num: "平12建告1359号", full: "平成12年建設省告示第1359号", name: "防火構造の構造方法を定める件", rel: [["act","2"],["ord","108"]], kw: "防火構造 外壁 軒裏" },
+  { num: "平12建告1400号", full: "平成12年建設省告示第1400号", name: "不燃材料を定める件", rel: [["act","2"],["ord","108_2"]], kw: "不燃材料" },
+  { num: "平12建告1401号", full: "平成12年建設省告示第1401号", name: "準不燃材料を定める件", rel: [["ord","1"]], kw: "準不燃材料" },
+  { num: "平12建告1402号", full: "平成12年建設省告示第1402号", name: "難燃材料を定める件", rel: [["ord","1"]], kw: "難燃材料" },
+  { num: "平12建告1360号", full: "平成12年建設省告示第1360号", name: "防火設備の構造方法を定める件", rel: [["act","2"],["ord","109_2"]], kw: "防火設備 遮炎 防火戸" },
+  { num: "平12建告1369号", full: "平成12年建設省告示第1369号", name: "特定防火設備の構造方法を定める件", rel: [["ord","112"]], kw: "特定防火設備 防火区画 防火戸" },
+  { num: "令元国交告195号", full: "令和元年国土交通省告示第195号", name: "1時間準耐火基準に適合する主要構造部の構造方法を定める件", rel: [["ord","112"]], kw: "1時間準耐火 防火区画" },
+  { num: "平12建告1365号", full: "平成12年建設省告示第1365号", name: "防火地域又は準防火地域内の建築物の屋根の構造方法を定める件", rel: [["act","62"],["ord","136_2_2"]], kw: "屋根 飛び火" },
+  { num: "平12建告1436号", full: "平成12年建設省告示第1436号", name: "火災が発生した場合に避難上支障のある高さまで煙又はガスの降下が生じない建築物の部分を定める件", rel: [["ord","126_2"]], kw: "排煙設備 免除 緩和 排煙告示" },
+  { num: "昭45建告1829号", full: "昭和45年建設省告示第1829号", name: "火災時に生ずる煙を有効に排出することができる排煙設備の構造方法を定める件", rel: [["ord","126_3"]], kw: "排煙設備 排煙機 手動開放装置" },
+  { num: "昭45建告1830号", full: "昭和45年建設省告示第1830号", name: "非常用の照明装置の構造方法を定める件", rel: [["ord","126_5"]], kw: "非常用照明 予備電源 照度" },
+  { num: "昭45建告1827号", full: "昭和45年建設省告示第1827号", name: "遮音性能を有する長屋又は共同住宅の界壁及び天井の構造方法を定める件", rel: [["act","30"],["ord","22_3"]], kw: "界壁 遮音 透過損失" },
+  { num: "平12建告1439号", full: "平成12年建設省告示第1439号", name: "難燃材料でした内装の仕上げに準ずる仕上げを定める件", rel: [["ord","128_5"]], kw: "内装制限 木材 難燃" },
+  { num: "平21国交告225号", full: "平成21年国土交通省告示第225号", name: "準不燃材料でした内装の仕上げに準ずる仕上げを定める件", rel: [["ord","128_5"]], kw: "内装制限 こんろ かまど 火気使用室" },
+  { num: "平15国交告273号", full: "平成15年国土交通省告示第273号", name: "ホルムアルデヒドの発散による衛生上の支障がないようにするために必要な換気を確保することができる居室の構造方法を定める件", rel: [["ord","20_8"]], kw: "シックハウス 換気回数 24時間換気" },
+  { num: "平15国交告274号", full: "平成15年国土交通省告示第274号", name: "ホルムアルデヒドの発散による衛生上の支障がないようにするために必要な換気を確保することができる換気設備の構造方法を定める件", rel: [["ord","20_8"]], kw: "シックハウス 換気設備 24時間換気" },
+  { num: "平12建告1347号", full: "平成12年建設省告示第1347号", name: "建築物の基礎の構造方法及び構造計算の基準を定める件", rel: [["ord","38"]], kw: "基礎 べた基礎 布基礎 根入れ" },
+  { num: "平12建告1352号", full: "平成12年建設省告示第1352号", name: "木造建築物の軸組の設置の基準を定める件", rel: [["ord","46"]], kw: "軸組 耐力壁 バランス 四分割法" },
+  { num: "平12建告1460号", full: "平成12年建設省告示第1460号", name: "木造の継手及び仕口の構造方法を定める件", rel: [["ord","47"]], kw: "継手 仕口 金物 N値" },
+  { num: "平12建告1461号", full: "平成12年建設省告示第1461号", name: "超高層建築物の構造耐力上の安全性を確かめるための構造計算の基準を定める件", rel: [["act","20"]], kw: "超高層 時刻歴応答解析 60m" },
+  { num: "平19国交告593号", full: "平成19年国土交通省告示第593号", name: "建築基準法施行令第36条の2第五号の国土交通大臣が指定する建築物を定める件", rel: [["ord","36_2"]], kw: "構造計算 ルート 適合性判定" },
+  { num: "昭55建告1793号", full: "昭和55年建設省告示第1793号", name: "Zの数値、Rt及びAiを算出する方法並びに地盤が著しく軟弱な区域として特定行政庁が指定する基準を定める件", rel: [["ord","88"]], kw: "地震力 地域係数 振動特性係数" },
+  { num: "平12建告1454号", full: "平成12年建設省告示第1454号", name: "Eの数値を算出する方法並びにVo及び風力係数の数値を定める件", rel: [["ord","87"]], kw: "風圧力 基準風速 風力係数" },
+  { num: "平12建告1455号", full: "平成12年建設省告示第1455号", name: "多雪区域を指定する基準及び垂直積雪量を定める基準を定める件", rel: [["ord","86"]], kw: "積雪荷重 多雪区域 垂直積雪量" }
+];
+KOKUJI.forEach(k => {
+  // 「告示1436」のような入力でも当たるよう番号エイリアスを追加
+  const kn = (k.num.match(/(\d+)号$/) || [])[1] || "";
+  k.nfull2 = numNorm(norm(k.num + " " + k.full + " " + k.name + " " + k.kw + " 告示" + kn));
+});
+// 条文 → 関連告示 の逆引き
+const KMAP = new Map();
+KOKUJI.forEach((k, i) => k.rel.forEach(([lw, n]) => {
+  const key = lw + "_" + n;
+  if (!KMAP.has(key)) KMAP.set(key, []);
+  KMAP.get(key).push(i);
+}));
+
 // ---------- HTMLエスケープ ----------
 const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
@@ -364,6 +430,14 @@ function artHTML(a, terms, expand) {
   });
   if (hidden) bodyHtml += '<div class="omitted">…（' + hidden + "行省略）…</div>";
   const needMore = visible.some(v => !v);
+  // この条文に関連する告示のチップ
+  let kokHtml = "";
+  const kIdx = KMAP.get(a.law + "_" + a.n);
+  if (kIdx) {
+    kokHtml = '<div class="art-kokuji">関連告示:' +
+      kIdx.map(i => '<span class="kchip" data-ki="' + i + '">' + esc(KOKUJI[i].num) + "</span>").join("") +
+      "</div>";
+  }
   return '<div class="art" data-id="' + a.id + '">' +
     '<div class="art-head">' +
       '<span class="badge ' + a.law + '">' + LAW_FULL[a.law] + "</span>" +
@@ -373,7 +447,22 @@ function artHTML(a, terms, expand) {
     "</div>" +
     '<div class="art-body">' + bodyHtml +
       (needMore ? '<button class="more-btn" data-id="' + a.id + '">全文を表示</button>' : "") +
-    "</div></div>";
+    "</div>" + kokHtml + "</div>";
+}
+
+// ---------- 告示カード ----------
+function kokujiCardHTML(k) {
+  const rels = k.rel.map(([lw, n]) => {
+    const id = byNum[lw].get(n);
+    if (id === undefined) return "";
+    return '<a class="xref" data-law="' + lw + '" data-n="' + n + '">' + LAW_NAME[lw] + esc(ARTS[id].t) + "</a>";
+  }).filter(s => s).join("・");
+  const ext = "https://www.google.com/search?q=" + encodeURIComponent(k.full + " " + k.name);
+  return '<div class="kokuji-card">' +
+    '<span class="badge kok">告示</span> <b>' + esc(k.num) + "</b>　" +
+    '<span class="kname">' + esc(k.name) + "</span>" +
+    '<a class="kext" href="' + ext + '" target="_blank" rel="noopener">本文を検索 ↗</a>' +
+    '<div class="krel">関連条文: ' + rels + "</div></div>";
 }
 
 // ---------- 検索 ----------
@@ -425,10 +514,19 @@ function doSearch() {
     if (filter !== "all" && a.law !== filter) continue;
     if (terms.every(w => a.nfull2.includes(w.t2))) hits.push(a);
   }
+  // 告示インデックスも検索
+  const kHits = KOKUJI.filter(k => terms.every(w => k.nfull2.includes(w.t2)));
   const actN = hits.filter(a => a.law === "act").length;
   $stat.textContent = "該当 " + hits.length + " 条（法 " + actN + "・令 " + (hits.length - actN) + "）" +
+    (kHits.length ? "・告示 " + kHits.length + " 件" : "") +
     (hits.length > MAX_SHOW ? " — 先頭" + MAX_SHOW + "件を表示。語を追加して絞り込んでください" : "");
-  $list.innerHTML = hits.slice(0, MAX_SHOW).map(a => artHTML(a, terms, false)).join("");
+  let html = "";
+  if (kHits.length) {
+    html += '<div class="section-label">関連する告示（' + kHits.length + "件）</div>" +
+      kHits.map(kokujiCardHTML).join("") +
+      '<div class="kokuji-note">告示は主要なもののみ収録（番号・題名で検索）。本文は「本文を検索」から外部でご確認ください。</div>';
+  }
+  $list.innerHTML = html + hits.slice(0, MAX_SHOW).map(a => artHTML(a, terms, false)).join("");
 }
 
 let timer = null;
@@ -449,7 +547,8 @@ const CHIPS = [
   ["防火区画", "令112"], ["界壁", "界壁"], ["木造の軸組", "令46"], ["階段の寸法", "令23"],
   ["廊下の幅", "令119"], ["直通階段", "令120"], ["避難階段", "令123"], ["排煙設備", "令126の2"],
   ["非常用の照明", "令126の4"], ["内装制限", "内装の制限"], ["天井高さ", "令21"], ["便所", "便所"],
-  ["昇降機", "昇降機"], ["日影規制", "日影"], ["別表第一（特殊建築物）", "別表第一"], ["用途地域（別表第二）", "別表第二"]
+  ["昇降機", "昇降機"], ["日影規制", "日影"], ["別表第一（特殊建築物）", "別表第一"], ["用途地域（別表第二）", "別表第二"],
+  ["主要告示一覧", "告示第"]
 ];
 document.getElementById("chips").innerHTML = CHIPS.map(([label, q]) =>
   '<span class="chip" data-q="' + q + '">' + label + "</span>").join("");
@@ -522,6 +621,14 @@ document.body.addEventListener("click", e => {
   if (x) {
     const id = byNum[x.dataset.law].get(x.dataset.n);
     if (id !== undefined) openModal(id, $mBack.classList.contains("show"));
+    return;
+  }
+  const kc = e.target.closest(".kchip");
+  if (kc) {
+    $mBack.classList.remove("show");
+    $q.value = KOKUJI[parseInt(kc.dataset.ki)].num;
+    doSearch();
+    window.scrollTo(0, 0);
     return;
   }
   const mb = e.target.closest(".more-btn");
