@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ミニCAD — 2D お絵かきツール</title>
+<style>
+  :root{
+    --bg:#f4f5f7; --panel:#ffffff; --line:#d7dbe0; --ink:#1f2430;
+    --muted:#6b7280; --accent:#2563eb; --accent-soft:#dbeafe; --danger:#dc2626;
+    --grid:#e5e8ec; --grid-strong:#cfd4da;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;color:var(--ink);background:var(--bg);}
+  body{display:flex;flex-direction:column;height:100vh;overflow:hidden;-webkit-user-select:none;user-select:none;}
+
+  header{display:flex;align-items:center;gap:12px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--line);flex:0 0 auto;}
+  header h1{font-size:15px;margin:0;font-weight:700;letter-spacing:.02em;}
+  header .hint{font-size:11.5px;color:var(--muted);}
+
+  .wrap{flex:1 1 auto;display:flex;min-height:0;}
+
+  /* ツールバー */
+  .toolbar{flex:0 0 auto;width:64px;background:var(--panel);border-right:1px solid var(--line);
+    display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0;overflow-y:auto;}
+  .tool{width:48px;height:48px;border:1px solid transparent;border-radius:10px;background:none;cursor:pointer;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--ink);font-size:10px;}
+  .tool svg{width:22px;height:22px;}
+  .tool:hover{background:var(--bg);}
+  .tool.active{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);}
+  .tool.danger:hover{background:#fee2e2;color:var(--danger);}
+  .sep{width:40px;height:1px;background:var(--line);margin:4px 0;}
+
+  /* キャンバス */
+  .stage{position:relative;flex:1 1 auto;min-width:0;overflow:hidden;background:
+    #fbfcfd;cursor:crosshair;}
+  canvas{position:absolute;top:0;left:0;display:block;}
+  .coords{position:absolute;left:10px;bottom:10px;font-size:11.5px;color:var(--muted);
+    background:rgba(255,255,255,.85);border:1px solid var(--line);border-radius:6px;padding:3px 8px;pointer-events:none;
+    font-variant-numeric:tabular-nums;}
+  .zoombox{position:absolute;right:10px;bottom:10px;display:flex;gap:4px;align-items:center;
+    background:rgba(255,255,255,.9);border:1px solid var(--line);border-radius:8px;padding:3px;}
+  .zoombox button{width:26px;height:26px;border:none;background:none;border-radius:6px;cursor:pointer;font-size:15px;color:var(--ink);}
+  .zoombox button:hover{background:var(--bg);}
+  .zoombox span{font-size:11.5px;color:var(--muted);min-width:44px;text-align:center;font-variant-numeric:tabular-nums;}
+
+  /* 右パネル */
+  .props{flex:0 0 auto;width:210px;background:var(--panel);border-left:1px solid var(--line);
+    padding:12px;overflow-y:auto;font-size:12.5px;}
+  .props h2{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 8px;font-weight:700;}
+  .field{margin-bottom:14px;}
+  .field label{display:block;font-size:11.5px;color:var(--muted);margin-bottom:5px;}
+  .swatches{display:flex;flex-wrap:wrap;gap:6px;}
+  .swatch{width:24px;height:24px;border-radius:6px;border:2px solid #fff;box-shadow:0 0 0 1px var(--line);cursor:pointer;}
+  .swatch.active{box-shadow:0 0 0 2px var(--accent);}
+  input[type=range]{width:100%;}
+  input[type=color]{width:100%;height:30px;border:1px solid var(--line);border-radius:6px;background:none;padding:2px;cursor:pointer;}
+  .row{display:flex;gap:6px;}
+  .row .btn{flex:1;}
+  .btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:7px 8px;font-size:12px;cursor:pointer;color:var(--ink);}
+  .btn:hover{background:var(--bg);}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;}
+  .btn.primary:hover{filter:brightness(1.05);}
+  .btn.danger{color:var(--danger);border-color:#f3c6c6;}
+  .btn.danger:hover{background:#fee2e2;}
+  .toggle{display:flex;align-items:center;gap:8px;cursor:pointer;}
+  .toggle input{width:16px;height:16px;}
+  .stat{font-size:11.5px;color:var(--muted);line-height:1.6;}
+  .num{display:flex;align-items:center;gap:6px;}
+  .num input{width:56px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;font-size:12px;}
+
+  /* テキスト入力オーバーレイ */
+  #textInput{position:absolute;display:none;border:1px dashed var(--accent);background:rgba(255,255,255,.95);
+    font-family:inherit;padding:2px 4px;outline:none;min-width:40px;z-index:20;}
+
+  @media (max-width:720px){
+    .props{display:none;}
+    .toolbar{width:56px;}
+    .tool{width:44px;height:44px;}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>ミニCAD</h1>
+  <span class="hint">2D お絵かきツール — ドラッグで描画 / V で選択 / Del で削除 / Ctrl+Z で戻す</span>
+</header>
+
+<div class="wrap">
+  <!-- ツールバー -->
+  <nav class="toolbar" id="toolbar">
+    <button class="tool" data-tool="select" title="選択・移動 (V)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3l7 17 2.5-7L20 10 4 3z"/></svg>選択</button>
+    <button class="tool" data-tool="line" title="直線 (L)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20 20 4"/></svg>直線</button>
+    <button class="tool" data-tool="rect" title="矩形 (R)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="6" width="16" height="12" rx="1"/></svg>矩形</button>
+    <button class="tool" data-tool="ellipse" title="円・楕円 (C)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="12" rx="9" ry="7"/></svg>円</button>
+    <button class="tool" data-tool="polyline" title="連続線・多角形 (P) — クリックで頂点 / ダブルクリックで確定">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 17 9 7l5 6 7-9"/></svg>連続線</button>
+    <button class="tool" data-tool="pen" title="フリーハンド (F)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20c3-1 4-4 6-7s4-6 7-6c2 0 2 3-1 5-4 3-8 3-8 3"/></svg>ペン</button>
+    <button class="tool" data-tool="text" title="テキスト (T)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 6h14M12 6v13"/></svg>文字</button>
+    <div class="sep"></div>
+    <button class="tool danger" id="btnDelete" title="削除 (Del)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"/></svg>削除</button>
+  </nav>
+
+  <!-- キャンバス -->
+  <div class="stage" id="stage">
+    <canvas id="canvas"></canvas>
+    <input id="textInput" spellcheck="false" />
+    <div class="coords" id="coords">x: 0  y: 0</div>
+    <div class="zoombox">
+      <button id="zoomOut" title="縮小">−</button>
+      <span id="zoomLabel">100%</span>
+      <button id="zoomIn" title="拡大">+</button>
+      <button id="zoomFit" title="全体表示" style="font-size:12px;">全体</button>
+    </div>
+  </div>
+
+  <!-- 右パネル -->
+  <aside class="props">
+    <h2>スタイル</h2>
+    <div class="field">
+      <label>線・図形の色</label>
+      <div class="swatches" id="swatches"></div>
+      <input type="color" id="colorPicker" value="#1f2430" style="margin-top:8px;">
+    </div>
+    <div class="field">
+      <label>線の太さ <span id="widthVal">2</span> px</label>
+      <input type="range" id="widthRange" min="1" max="20" value="2">
+    </div>
+    <div class="field">
+      <label class="toggle"><input type="checkbox" id="fillToggle"> 塗りつぶし</label>
+    </div>
+
+    <h2 style="margin-top:8px;">グリッド</h2>
+    <div class="field">
+      <label class="toggle"><input type="checkbox" id="gridToggle" checked> グリッド表示</label>
+      <label class="toggle" style="margin-top:8px;"><input type="checkbox" id="snapToggle" checked> グリッドにスナップ</label>
+    </div>
+    <div class="field num">
+      <label style="margin:0;">間隔</label>
+      <input type="number" id="gridSize" value="20" min="5" max="200" step="5"> px
+    </div>
+
+    <h2 style="margin-top:8px;">操作</h2>
+    <div class="field">
+      <div class="row" style="margin-bottom:6px;">
+        <button class="btn" id="undo">元に戻す</button>
+        <button class="btn" id="redo">やり直す</button>
+      </div>
+      <div class="row" style="margin-bottom:6px;">
+        <button class="btn" id="bringFront">前面へ</button>
+        <button class="btn" id="sendBack">背面へ</button>
+      </div>
+      <button class="btn danger" id="clearAll" style="width:100%;">すべて消去</button>
+    </div>
+
+    <h2 style="margin-top:8px;">保存・書き出し</h2>
+    <div class="field">
+      <button class="btn primary" id="savePng" style="width:100%;margin-bottom:6px;">PNG 書き出し</button>
+      <button class="btn" id="saveSvg" style="width:100%;margin-bottom:6px;">SVG 書き出し</button>
+      <div class="row">
+        <button class="btn" id="saveJson">保存(.json)</button>
+        <button class="btn" id="loadJson">読込</button>
+      </div>
+      <input type="file" id="fileInput" accept="application/json,.json" style="display:none;">
+    </div>
+
+    <div class="stat" id="stat">図形: 0</div>
+  </aside>
+</div>
+
+<script>
+"use strict";
+(function(){
+  const stage   = document.getElementById('stage');
+  const canvas  = document.getElementById('canvas');
+  const ctx     = canvas.getContext('2d');
+  const coordsEl= document.getElementById('coords');
+  const statEl  = document.getElementById('stat');
+  const textInput = document.getElementById('textInput');
+
+  // ---- 状態 ----
+  const state = {
+    tool: 'select',
+    color: '#1f2430',
+    width: 2,
+    fill: false,
+    grid: true,
+    snap: true,
+    gridSize: 20,
+    scale: 1,
+    offsetX: 0,
+    offsetY: 0,
+    shapes: [],        // { type, x1,y1,x2,y2, points, text, color, width, fill }
+    selected: null,    // 選択中の図形
+    dpr: window.devicePixelRatio || 1,
+  };
+
+  // ---- Undo/Redo ----
+  const undoStack = [], redoStack = [];
+  function snapshot(){
+    undoStack.push(JSON.stringify(state.shapes));
+    if(undoStack.length > 100) undoStack.shift();
+    redoStack.length = 0;
+  }
+  function restore(json){
+    state.shapes = JSON.parse(json);
+    // 選択参照を作り直す
+    state.selected = null;
+    draw(); updateStat();
+  }
+  function undo(){
+    if(!undoStack.length) return;
+    redoStack.push(JSON.stringify(state.shapes));
+    restore(undoStack.pop());
+  }
+  function redo(){
+    if(!redoStack.length) return;
+    undoStack.push(JSON.stringify(state.shapes));
+    restore(redoStack.pop());
+  }
+
+  // ---- 座標変換 ----
+  function toWorld(px, py){
+    return { x:(px - state.offsetX)/state.scale, y:(py - state.offsetY)/state.scale };
+  }
+  function snapVal(v){
+    if(!state.snap) return v;
+    const g = state.gridSize;
+    return Math.round(v / g) * g;
+  }
+  function snapPoint(p){ return { x:snapVal(p.x), y:snapVal(p.y) }; }
+
+  // ---- リサイズ ----
+  function resize(){
+    const r = stage.getBoundingClientRect();
+    state.dpr = window.devicePixelRatio || 1;
+    canvas.width  = Math.round(r.width  * state.dpr);
+    canvas.height = Math.round(r.height * state.dpr);
+    canvas.style.width  = r.width + 'px';
+    canvas.style.height = r.height + 'px';
+    draw();
+  }
+  window.addEventListener('resize', resize);
+
+  // ---- 描画 ----
+  function draw(){
+    const w = canvas.width, h = canvas.height;
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.clearRect(0,0,w,h);
+    ctx.scale(state.dpr, state.dpr);
+    ctx.translate(state.offsetX, state.offsetY);
+    ctx.scale(state.scale, state.scale);
+
+    if(state.grid) drawGrid();
+
+    for(const s of state.shapes) drawShape(s);
+
+    if(state.selected) drawSelection(state.selected);
+  }
+
+  function drawGrid(){
+    const vw = canvas.width / state.dpr, vh = canvas.height / state.dpr;
+    const tl = toWorld(0,0), br = toWorld(vw,vh);
+    const g = state.gridSize;
+    if(g * state.scale < 5) return; // 細かすぎる時は省略
+    ctx.lineWidth = 1/state.scale;
+    const startX = Math.floor(tl.x/g)*g, endX = Math.ceil(br.x/g)*g;
+    const startY = Math.floor(tl.y/g)*g, endY = Math.ceil(br.y/g)*g;
+    for(let x=startX; x<=endX; x+=g){
+      ctx.strokeStyle = (Math.round(x/g)%5===0) ? getVar('--grid-strong') : getVar('--grid');
+      ctx.beginPath(); ctx.moveTo(x, startY); ctx.lineTo(x, endY); ctx.stroke();
+    }
+    for(let y=startY; y<=endY; y+=g){
+      ctx.strokeStyle = (Math.round(y/g)%5===0) ? getVar('--grid-strong') : getVar('--grid');
+      ctx.beginPath(); ctx.moveTo(startX, y); ctx.lineTo(endX, y); ctx.stroke();
+    }
+    // 原点
+    ctx.strokeStyle = '#b7bdc6';
+    ctx.lineWidth = 1.5/state.scale;
+    ctx.beginPath(); ctx.moveTo(-8/state.scale,0); ctx.lineTo(8/state.scale,0);
+    ctx.moveTo(0,-8/state.scale); ctx.lineTo(0,8/state.scale); ctx.stroke();
+  }
+
+  function getVar(name){
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  function drawShape(s){
+    ctx.lineWidth = s.width/state.scale;
+    ctx.strokeStyle = s.color;
+    ctx.fillStyle = s.color;
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath();
+    switch(s.type){
+      case 'line':
+        ctx.moveTo(s.x1,s.y1); ctx.lineTo(s.x2,s.y2); ctx.stroke();
+        break;
+      case 'rect': {
+        const x=Math.min(s.x1,s.x2), y=Math.min(s.y1,s.y2);
+        const w=Math.abs(s.x2-s.x1), h=Math.abs(s.y2-s.y1);
+        ctx.rect(x,y,w,h);
+        if(s.fill) ctx.fill();
+        ctx.stroke();
+        break;
+      }
+      case 'ellipse': {
+        const cx=(s.x1+s.x2)/2, cy=(s.y1+s.y2)/2;
+        const rx=Math.abs(s.x2-s.x1)/2, ry=Math.abs(s.y2-s.y1)/2;
+        ctx.ellipse(cx,cy,rx,ry,0,0,Math.PI*2);
+        if(s.fill) ctx.fill();
+        ctx.stroke();
+        break;
+      }
+      case 'polyline':
+      case 'pen': {
+        const p = s.points;
+        if(!p||!p.length) break;
+        ctx.moveTo(p[0].x,p[0].y);
+        for(let i=1;i<p.length;i++) ctx.lineTo(p[i].x,p[i].y);
+        if(s.closed) ctx.closePath();
+        if(s.fill && s.closed) ctx.fill();
+        ctx.stroke();
+        break;
+      }
+      case 'text': {
+        ctx.fillStyle = s.color;
+        const fs = (s.fontSize||16);
+        ctx.font = fs + 'px system-ui, "Noto Sans JP", sans-serif';
+        ctx.textBaseline = 'top';
+        ctx.fillText(s.text||'', s.x1, s.y1);
+        break;
+      }
+    }
+  }
+
+  function bbox(s){
+    if(s.type==='polyline'||s.type==='pen'){
+      let minx=Infinity,miny=Infinity,maxx=-Infinity,maxy=-Infinity;
+      for(const p of s.points){ minx=Math.min(minx,p.x);miny=Math.min(miny,p.y);maxx=Math.max(maxx,p.x);maxy=Math.max(maxy,p.y);}
+      return {x:minx,y:miny,w:maxx-minx,h:maxy-miny};
+    }
+    if(s.type==='text'){
+      const fs=(s.fontSize||16);
+      ctx.font = fs+'px system-ui, "Noto Sans JP", sans-serif';
+      const w = ctx.measureText(s.text||'').width;
+      return {x:s.x1,y:s.y1,w:w,h:fs*1.2};
+    }
+    const x=Math.min(s.x1,s.x2), y=Math.min(s.y1,s.y2);
+    return {x, y, w:Math.abs(s.x2-s.x1), h:Math.abs(s.y2-s.y1)};
+  }
+
+  function drawSelection(s){
+    const b = bbox(s);
+    const pad = 4/state.scale;
+    ctx.setLineDash([5/state.scale, 4/state.scale]);
+    ctx.lineWidth = 1/state.scale;
+    ctx.strokeStyle = getVar('--accent');
+    ctx.strokeRect(b.x-pad, b.y-pad, b.w+pad*2, b.h+pad*2);
+    ctx.setLineDash([]);
+  }
+
+  // ---- ヒットテスト ----
+  function distToSeg(px,py,x1,y1,x2,y2){
+    const dx=x2-x1, dy=y2-y1;
+    const len2 = dx*dx+dy*dy;
+    let t = len2 ? ((px-x1)*dx+(py-y1)*dy)/len2 : 0;
+    t = Math.max(0,Math.min(1,t));
+    const cx=x1+t*dx, cy=y1+t*dy;
+    return Math.hypot(px-cx,py-cy);
+  }
+  function hitTest(wx,wy){
+    const tol = 6/state.scale;
+    for(let i=state.shapes.length-1;i>=0;i--){
+      const s = state.shapes[i];
+      if(hitShape(s,wx,wy,tol)) return s;
+    }
+    return null;
+  }
+  function hitShape(s,wx,wy,tol){
+    switch(s.type){
+      case 'line': return distToSeg(wx,wy,s.x1,s.y1,s.x2,s.y2) <= tol + s.width/2/state.scale;
+      case 'rect': case 'ellipse': {
+        const b=bbox(s);
+        if(s.fill){ return wx>=b.x-tol&&wx<=b.x+b.w+tol&&wy>=b.y-tol&&wy<=b.y+b.h+tol; }
+        // 枠のみ:縁付近
+        const inOuter = wx>=b.x-tol&&wx<=b.x+b.w+tol&&wy>=b.y-tol&&wy<=b.y+b.h+tol;
+        const inInner = wx>b.x+tol&&wx<b.x+b.w-tol&&wy>b.y+tol&&wy<b.y+b.h-tol;
+        if(s.type==='rect') return inOuter && !inInner;
+        // 楕円は近似で枠帯
+        const cx=b.x+b.w/2, cy=b.y+b.h/2, rx=b.w/2, ry=b.h/2;
+        if(rx<=0||ry<=0) return inOuter;
+        const d = Math.hypot((wx-cx)/rx,(wy-cy)/ry);
+        return Math.abs(d-1) < (tol/Math.min(rx,ry)) + 0.08;
+      }
+      case 'polyline': case 'pen': {
+        const p=s.points;
+        for(let i=0;i<p.length-1;i++){
+          if(distToSeg(wx,wy,p[i].x,p[i].y,p[i+1].x,p[i+1].y) <= tol + s.width/2/state.scale) return true;
+        }
+        if(s.closed && p.length>2 && distToSeg(wx,wy,p[p.length-1].x,p[p.length-1].y,p[0].x,p[0].y)<=tol) return true;
+        return false;
+      }
+      case 'text': {
+        const b=bbox(s);
+        return wx>=b.x-tol&&wx<=b.x+b.w+tol&&wy>=b.y-tol&&wy<=b.y+b.h+tol;
+      }
+    }
+    return false;
+  }
+
+  // ---- ポインタ操作 ----
+  let dragging = false;
+  let mode = null;         // 'draw' | 'move' | 'pan'
+  let current = null;      // 作図中の図形
+  let dragStart = null;    // ワールド座標
+  let moveOffset = null;   // 選択移動用
+  let spaceDown = false;
+  let polyPoints = null;   // 連続線の途中頂点
+
+  stage.addEventListener('pointerdown', e=>{
+    if(e.button===1 || spaceDown){ startPan(e); return; }
+    stage.setPointerCapture(e.pointerId);
+    const wpt = toWorld(e.offsetX, e.offsetY);
+    const w = snapPoint(wpt);
+
+    if(state.tool==='select'){
+      const hit = hitTest(wpt.x, wpt.y);
+      state.selected = hit;
+      if(hit){
+        mode='move'; dragging=true;
+        dragStart = wpt;
+        moveOffset = JSON.parse(JSON.stringify(hit)); // 元位置控え
+        snapshot();
+      }
+      draw();
+      return;
+    }
+
+    if(state.tool==='text'){
+      startTextEntry(w.x, w.y);
+      return;
+    }
+
+    if(state.tool==='polyline'){
+      if(!polyPoints){
+        polyPoints = [ {x:w.x,y:w.y}, {x:w.x,y:w.y} ];
+        current = mkShape('polyline'); current.points = polyPoints;
+      } else {
+        polyPoints[polyPoints.length-1] = {x:w.x,y:w.y};
+        polyPoints.push({x:w.x,y:w.y});
+      }
+      draw(); drawPreview();
+      return;
+    }
+
+    // line / rect / ellipse / pen
+    dragging = true; mode='draw';
+    dragStart = w;
+    current = mkShape(state.tool);
+    if(state.tool==='pen'){
+      current.points = [ {x:wpt.x,y:wpt.y} ];
+    } else {
+      current.x1=w.x; current.y1=w.y; current.x2=w.x; current.y2=w.y;
+    }
+  });
+
+  stage.addEventListener('pointermove', e=>{
+    const wpt = toWorld(e.offsetX, e.offsetY);
+    coordsEl.textContent = `x: ${Math.round(wpt.x)}  y: ${Math.round(wpt.y)}`;
+
+    if(mode==='pan'){ doPan(e); return; }
+
+    if(state.tool==='polyline' && polyPoints && !dragging){
+      polyPoints[polyPoints.length-1] = snapPoint(wpt);
+      draw(); drawPreview();
+      return;
+    }
+
+    if(!dragging) return;
+    const w = snapPoint(wpt);
+
+    if(mode==='draw'){
+      if(state.tool==='pen'){
+        current.points.push({x:wpt.x,y:wpt.y});
+      } else {
+        current.x2=w.x; current.y2=w.y;
+        if(e.shiftKey && state.tool==='line'){
+          // 15度スナップ
+          const dx=w.x-current.x1, dy=w.y-current.y1;
+          const ang = Math.round(Math.atan2(dy,dx)/(Math.PI/12))*(Math.PI/12);
+          const len = Math.hypot(dx,dy);
+          current.x2 = current.x1+Math.cos(ang)*len;
+          current.y2 = current.y1+Math.sin(ang)*len;
+        }
+        if(e.shiftKey && (state.tool==='rect'||state.tool==='ellipse')){
+          const sx=w.x-current.x1, sy=w.y-current.y1;
+          const m = Math.max(Math.abs(sx),Math.abs(sy));
+          current.x2 = current.x1 + Math.sign(sx||1)*m;
+          current.y2 = current.y1 + Math.sign(sy||1)*m;
+        }
+      }
+      draw(); drawPreview();
+    } else if(mode==='move' && state.selected){
+      const dx = wpt.x - dragStart.x, dy = wpt.y - dragStart.y;
+      applyMove(state.selected, moveOffset, dx, dy);
+      draw();
+    }
+  });
+
+  function endStroke(){
+    if(mode==='draw' && current){
+      // 面積ゼロは破棄(pen 以外)
+      if(current.type==='pen'){
+        if(current.points.length>1){ commit(current); }
+      } else {
+        const b=bbox(current);
+        if(b.w>1||b.h>1||current.type==='line'){
+          if(!(current.type==='line' && Math.hypot(current.x2-current.x1,current.y2-current.y1)<2))
+            commit(current);
+        }
+      }
+    }
+    current=null; dragging=false; mode=null; dragStart=null;
+    draw(); updateStat();
+  }
+
+  stage.addEventListener('pointerup', e=>{
+    if(mode==='pan'){ endPan(); return; }
+    if(mode==='move'){ dragging=false; mode=null; updateStat(); draw(); return; }
+    if(dragging) endStroke();
+  });
+  stage.addEventListener('pointercancel', ()=>{ if(dragging) endStroke(); });
+
+  // 連続線の確定
+  stage.addEventListener('dblclick', ()=>{
+    if(state.tool==='polyline' && polyPoints){
+      polyPoints.pop(); // 最後のプレビュー点を除去
+      if(polyPoints.length>=2){ commit(current); }
+      polyPoints=null; current=null;
+      draw(); updateStat();
+    }
+  });
+
+  function commit(shape){
+    snapshot();
+    state.shapes.push(shape);
+    state.selected = shape;
+  }
+
+  function applyMove(target, base, dx, dy){
+    if(target.type==='polyline'||target.type==='pen'){
+      for(let i=0;i<target.points.length;i++){
+        target.points[i].x = base.points[i].x + dx;
+        target.points[i].y = base.points[i].y + dy;
+      }
+    } else {
+      target.x1 = base.x1 + dx; target.y1 = base.y1 + dy;
+      if(base.x2!=null){ target.x2 = base.x2 + dx; target.y2 = base.y2 + dy; }
+    }
+  }
+
+  function mkShape(type){
+    return { type, color:state.color, width:state.width, fill:state.fill };
+  }
+
+  // 作図中プレビュー(commit 前の current を重ねて描く)
+  function drawPreview(){
+    if(current) drawShape(current);
+  }
+
+  // ---- パン ----
+  let panStart=null;
+  function startPan(e){ mode='pan'; panStart={x:e.offsetX,y:e.offsetY,ox:state.offsetX,oy:state.offsetY}; stage.setPointerCapture(e.pointerId); stage.style.cursor='grabbing'; }
+  function doPan(e){ if(!panStart)return; state.offsetX = panStart.ox + (e.offsetX-panStart.x); state.offsetY = panStart.oy + (e.offsetY-panStart.y); draw(); }
+  function endPan(){ mode=null; panStart=null; stage.style.cursor=''; }
+
+  // ---- ズーム ----
+  stage.addEventListener('wheel', e=>{
+    e.preventDefault();
+    const factor = e.deltaY<0 ? 1.1 : 1/1.1;
+    zoomAt(e.offsetX, e.offsetY, factor);
+  }, {passive:false});
+
+  function zoomAt(px,py,factor){
+    const before = toWorld(px,py);
+    state.scale = Math.max(0.05, Math.min(20, state.scale*factor));
+    state.offsetX = px - before.x*state.scale;
+    state.offsetY = py - before.y*state.scale;
+    updateZoomLabel();
+    draw();
+  }
+  function updateZoomLabel(){ document.getElementById('zoomLabel').textContent = Math.round(state.scale*100)+'%'; }
+
+  document.getElementById('zoomIn').onclick  = ()=>zoomAt(canvas.width/state.dpr/2, canvas.height/state.dpr/2, 1.2);
+  document.getElementById('zoomOut').onclick = ()=>zoomAt(canvas.width/state.dpr/2, canvas.height/state.dpr/2, 1/1.2);
+  document.getElementById('zoomFit').onclick = fitAll;
+
+  function fitAll(){
+    if(!state.shapes.length){ state.scale=1; state.offsetX=canvas.width/state.dpr/2; state.offsetY=canvas.height/state.dpr/2; updateZoomLabel(); draw(); return; }
+    let minx=Infinity,miny=Infinity,maxx=-Infinity,maxy=-Infinity;
+    for(const s of state.shapes){ const b=bbox(s); minx=Math.min(minx,b.x);miny=Math.min(miny,b.y);maxx=Math.max(maxx,b.x+b.w);maxy=Math.max(maxy,b.y+b.h);}
+    const vw=canvas.width/state.dpr, vh=canvas.height/state.dpr;
+    const pad=40;
+    const sc = Math.min((vw-pad*2)/Math.max(1,maxx-minx), (vh-pad*2)/Math.max(1,maxy-miny));
+    state.scale = Math.max(0.05, Math.min(20, sc));
+    state.offsetX = pad - minx*state.scale + (vw-pad*2-(maxx-minx)*state.scale)/2;
+    state.offsetY = pad - miny*state.scale + (vh-pad*2-(maxy-miny)*state.scale)/2;
+    updateZoomLabel(); draw();
+  }
+
+  // ---- テキスト入力 ----
+  let textPos=null;
+  function startTextEntry(wx,wy){
+    textPos={x:wx,y:wy};
+    const sx = wx*state.scale + state.offsetX;
+    const sy = wy*state.scale + state.offsetY;
+    textInput.style.display='block';
+    textInput.style.left = sx+'px';
+    textInput.style.top  = sy+'px';
+    textInput.style.color = state.color;
+    textInput.style.fontSize = Math.max(12, 16*state.scale)+'px';
+    textInput.value='';
+    setTimeout(()=>textInput.focus(),0);
+  }
+  function commitText(){
+    if(textPos && textInput.value.trim()!==''){
+      const s = mkShape('text');
+      s.x1=textPos.x; s.y1=textPos.y; s.text=textInput.value; s.fontSize=16;
+      commit(s);
+    }
+    textInput.style.display='none'; textPos=null; draw(); updateStat();
+  }
+  textInput.addEventListener('keydown', e=>{
+    if(e.key==='Enter'){ e.preventDefault(); commitText(); }
+    else if(e.key==='Escape'){ textInput.style.display='none'; textPos=null; }
+    e.stopPropagation();
+  });
+  textInput.addEventListener('blur', commitText);
+
+  // ---- ツール選択 ----
+  const toolBtns = [...document.querySelectorAll('.tool[data-tool]')];
+  function setTool(t){
+    state.tool=t;
+    toolBtns.forEach(b=>b.classList.toggle('active', b.dataset.tool===t));
+    stage.style.cursor = (t==='select')?'default':'crosshair';
+    // 途中の連続線を破棄
+    if(t!=='polyline' && polyPoints){ polyPoints=null; current=null; draw(); }
+  }
+  toolBtns.forEach(b=> b.onclick = ()=>setTool(b.dataset.tool));
+  setTool('select');
+
+  // ---- スタイルUI ----
+  const palette = ['#1f2430','#dc2626','#ea580c','#ca8a04','#16a34a','#0891b2','#2563eb','#7c3aed','#db2777','#ffffff'];
+  const swWrap = document.getElementById('swatches');
+  palette.forEach(c=>{
+    const d=document.createElement('div'); d.className='swatch'; d.style.background=c; d.dataset.c=c;
+    if(c==='#ffffff') d.style.boxShadow='0 0 0 1px var(--line)';
+    d.onclick=()=>{ setColor(c); };
+    swWrap.appendChild(d);
+  });
+  const colorPicker=document.getElementById('colorPicker');
+  function setColor(c){
+    state.color=c; colorPicker.value = c.length===7?c:'#1f2430';
+    [...swWrap.children].forEach(s=>s.classList.toggle('active', s.dataset.c===c));
+    if(state.selected){ snapshot(); state.selected.color=c; draw(); }
+  }
+  colorPicker.oninput = ()=> setColor(colorPicker.value);
+  setColor('#1f2430');
+
+  const widthRange=document.getElementById('widthRange');
+  widthRange.oninput=()=>{
+    state.width=+widthRange.value;
+    document.getElementById('widthVal').textContent=widthRange.value;
+    if(state.selected && state.selected.type!=='text'){ snapshot(); state.selected.width=state.width; draw(); }
+  };
+  const fillToggle=document.getElementById('fillToggle');
+  fillToggle.onchange=()=>{
+    state.fill=fillToggle.checked;
+    if(state.selected){ snapshot(); state.selected.fill=state.fill; draw(); }
+  };
+
+  document.getElementById('gridToggle').onchange=e=>{ state.grid=e.target.checked; draw(); };
+  document.getElementById('snapToggle').onchange=e=>{ state.snap=e.target.checked; };
+  document.getElementById('gridSize').oninput=e=>{ state.gridSize=Math.max(5,+e.target.value||20); draw(); };
+
+  // ---- 編集操作 ----
+  function deleteSelected(){
+    if(!state.selected) return;
+    snapshot();
+    const i=state.shapes.indexOf(state.selected);
+    if(i>=0) state.shapes.splice(i,1);
+    state.selected=null; draw(); updateStat();
+  }
+  document.getElementById('btnDelete').onclick=deleteSelected;
+  document.getElementById('undo').onclick=undo;
+  document.getElementById('redo').onclick=redo;
+  document.getElementById('clearAll').onclick=()=>{
+    if(!state.shapes.length) return;
+    if(confirm('すべての図形を消去しますか?')){ snapshot(); state.shapes=[]; state.selected=null; draw(); updateStat(); }
+  };
+  document.getElementById('bringFront').onclick=()=>{
+    if(!state.selected) return; snapshot();
+    const i=state.shapes.indexOf(state.selected);
+    if(i>=0){ state.shapes.splice(i,1); state.shapes.push(state.selected); draw(); }
+  };
+  document.getElementById('sendBack').onclick=()=>{
+    if(!state.selected) return; snapshot();
+    const i=state.shapes.indexOf(state.selected);
+    if(i>=0){ state.shapes.splice(i,1); state.shapes.unshift(state.selected); draw(); }
+  };
+
+  // ---- キーボード ----
+  window.addEventListener('keydown', e=>{
+    if(e.target===textInput) return;
+    if(e.code==='Space'){ spaceDown=true; stage.style.cursor='grab'; }
+    if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='z'){ e.preventDefault(); e.shiftKey?redo():undo(); return; }
+    if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='y'){ e.preventDefault(); redo(); return; }
+    if(e.key==='Delete'||e.key==='Backspace'){ if(state.selected){ e.preventDefault(); deleteSelected(); } return; }
+    const map={v:'select',l:'line',r:'rect',c:'ellipse',p:'polyline',f:'pen',t:'text'};
+    if(!e.ctrlKey && !e.metaKey && map[e.key.toLowerCase()]) setTool(map[e.key.toLowerCase()]);
+    if(e.key==='Escape'){ state.selected=null; if(polyPoints){polyPoints=null;current=null;} draw(); }
+  });
+  window.addEventListener('keyup', e=>{ if(e.code==='Space'){ spaceDown=false; stage.style.cursor=(state.tool==='select')?'default':'crosshair'; } });
+
+  // ---- 統計 ----
+  function updateStat(){ statEl.textContent = `図形: ${state.shapes.length}`; }
+
+  // ---- 書き出し ----
+  document.getElementById('savePng').onclick=exportPng;
+  document.getElementById('saveSvg').onclick=exportSvg;
+  document.getElementById('saveJson').onclick=saveJson;
+  document.getElementById('loadJson').onclick=()=>document.getElementById('fileInput').click();
+  document.getElementById('fileInput').onchange=loadJson;
+
+  function contentBounds(pad){
+    pad=pad||20;
+    if(!state.shapes.length) return {x:0,y:0,w:400,h:300};
+    let minx=Infinity,miny=Infinity,maxx=-Infinity,maxy=-Infinity;
+    for(const s of state.shapes){ const b=bbox(s); minx=Math.min(minx,b.x);miny=Math.min(miny,b.y);maxx=Math.max(maxx,b.x+b.w);maxy=Math.max(maxy,b.y+b.h);}
+    return {x:minx-pad,y:miny-pad,w:(maxx-minx)+pad*2,h:(maxy-miny)+pad*2};
+  }
+
+  function exportPng(){
+    const b=contentBounds();
+    const scale=2;
+    const off=document.createElement('canvas');
+    off.width=Math.max(1,Math.round(b.w*scale)); off.height=Math.max(1,Math.round(b.h*scale));
+    const octx=off.getContext('2d');
+    octx.fillStyle='#ffffff'; octx.fillRect(0,0,off.width,off.height);
+    octx.scale(scale,scale); octx.translate(-b.x,-b.y);
+    const savedCtx=ctx, savedScale=state.scale;
+    // drawShape は module-scope ctx/state.scale を使うため一時差し替え
+    drawShapesTo(octx, 1);
+    off.toBlob(blob=>downloadBlob(blob,'mini-cad.png'));
+  }
+
+  // 任意コンテキストへ描画(書き出し用)
+  function drawShapesTo(c, sc){
+    const _ctx=ctx; // 参照保持
+    for(const s of state.shapes){
+      c.lineWidth=s.width; c.strokeStyle=s.color; c.fillStyle=s.color;
+      c.lineJoin='round'; c.lineCap='round'; c.beginPath();
+      if(s.type==='line'){ c.moveTo(s.x1,s.y1); c.lineTo(s.x2,s.y2); c.stroke(); }
+      else if(s.type==='rect'){ const x=Math.min(s.x1,s.x2),y=Math.min(s.y1,s.y2),w=Math.abs(s.x2-s.x1),h=Math.abs(s.y2-s.y1); c.rect(x,y,w,h); if(s.fill)c.fill(); c.stroke(); }
+      else if(s.type==='ellipse'){ const cx=(s.x1+s.x2)/2,cy=(s.y1+s.y2)/2,rx=Math.abs(s.x2-s.x1)/2,ry=Math.abs(s.y2-s.y1)/2; c.ellipse(cx,cy,rx,ry,0,0,Math.PI*2); if(s.fill)c.fill(); c.stroke(); }
+      else if(s.type==='polyline'||s.type==='pen'){ const p=s.points; if(p&&p.length){ c.moveTo(p[0].x,p[0].y); for(let i=1;i<p.length;i++)c.lineTo(p[i].x,p[i].y); if(s.closed)c.closePath(); if(s.fill&&s.closed)c.fill(); c.stroke(); } }
+      else if(s.type==='text'){ c.fillStyle=s.color; c.font=(s.fontSize||16)+'px system-ui,"Noto Sans JP",sans-serif'; c.textBaseline='top'; c.fillText(s.text||'', s.x1, s.y1); }
+    }
+  }
+
+  function exportSvg(){
+    const b=contentBounds();
+    let out=`<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(b.w)}" height="${Math.round(b.h)}" viewBox="${b.x} ${b.y} ${b.w} ${b.h}">\n`;
+    out+=`<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="#ffffff"/>\n`;
+    const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    for(const s of state.shapes){
+      const stroke=`stroke="${s.color}" stroke-width="${s.width}" stroke-linecap="round" stroke-linejoin="round"`;
+      const fill = s.fill ? `fill="${s.color}"` : `fill="none"`;
+      if(s.type==='line') out+=`<line x1="${s.x1}" y1="${s.y1}" x2="${s.x2}" y2="${s.y2}" ${stroke}/>\n`;
+      else if(s.type==='rect'){ const x=Math.min(s.x1,s.x2),y=Math.min(s.y1,s.y2),w=Math.abs(s.x2-s.x1),h=Math.abs(s.y2-s.y1); out+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" ${fill} ${stroke}/>\n`; }
+      else if(s.type==='ellipse'){ const cx=(s.x1+s.x2)/2,cy=(s.y1+s.y2)/2,rx=Math.abs(s.x2-s.x1)/2,ry=Math.abs(s.y2-s.y1)/2; out+=`<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" ${fill} ${stroke}/>\n`; }
+      else if(s.type==='polyline'||s.type==='pen'){ const pts=s.points.map(p=>`${p.x},${p.y}`).join(' '); const tag=s.closed?'polygon':'polyline'; out+=`<${tag} points="${pts}" ${s.closed&&s.fill?fill:'fill="none"'} ${stroke}/>\n`; }
+      else if(s.type==='text'){ out+=`<text x="${s.x1}" y="${s.y1+(s.fontSize||16)}" font-family="system-ui,sans-serif" font-size="${s.fontSize||16}" fill="${s.color}">${esc(s.text)}</text>\n`; }
+    }
+    out+='</svg>';
+    downloadBlob(new Blob([out],{type:'image/svg+xml'}),'mini-cad.svg');
+  }
+
+  function saveJson(){
+    const data={ version:1, gridSize:state.gridSize, shapes:state.shapes };
+    downloadBlob(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),'mini-cad.json');
+  }
+  function loadJson(e){
+    const f=e.target.files[0]; if(!f) return;
+    const rd=new FileReader();
+    rd.onload=()=>{
+      try{
+        const d=JSON.parse(rd.result);
+        if(Array.isArray(d.shapes)){ snapshot(); state.shapes=d.shapes; if(d.gridSize) state.gridSize=d.gridSize; state.selected=null; document.getElementById('gridSize').value=state.gridSize; draw(); updateStat(); fitAll(); }
+        else alert('対応していないファイル形式です。');
+      }catch(err){ alert('読み込みに失敗しました: '+err.message); }
+    };
+    rd.readAsText(f);
+    e.target.value='';
+  }
+
+  function downloadBlob(blob,name){
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a'); a.href=url; a.download=name; a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+
+  // ---- 初期化 ----
+  function init(){
+    resize();
+    // 原点を中央付近に
+    state.offsetX = canvas.width/state.dpr/2 - 100;
+    state.offsetY = canvas.height/state.dpr/2 - 100;
+    updateZoomLabel(); updateStat(); draw();
+  }
+  init();
+})();
+</script>
+</body>
+</html>

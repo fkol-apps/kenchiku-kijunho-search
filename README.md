@@ -23,6 +23,18 @@ e-Gov 法令API から取得した本則および別表(附則は未収録)。
 収録データの取得日・改正反映日はアプリのヘッダーとフッターに表示されます。
 `tools/update.js` を Node.js で実行すると最新の条文を取得して `index.html` を再生成できます。
 
+## ミニCAD(おまけ)
+
+`mini-cad.html` は外部依存なしで動く単一HTMLの汎用2Dお絵かきCADツールです。
+
+**→ https://fkol-apps.github.io/kenchiku-kijunho-search/mini-cad.html**
+
+- 直線・矩形・円/楕円・連続線(多角形)・フリーハンド・テキストの描画
+- 選択・移動・前面/背面・削除、元に戻す/やり直す(Ctrl+Z / Ctrl+Shift+Z)
+- グリッド表示とスナップ、マウスホイールで拡大縮小、Space+ドラッグで移動
+- 色・線の太さ・塗りつぶしの指定
+- PNG / SVG での画像書き出し、`.json` での保存・読込
+
 ## 免責
 
 本アプリは参考用です。実務での最終確認は [e-Gov法令検索](https://laws.e-gov.go.jp/) で原文をご確認ください。
